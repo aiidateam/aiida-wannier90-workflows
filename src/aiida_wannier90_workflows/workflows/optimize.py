@@ -872,9 +872,14 @@ class Wannier90OptimizeWorkChain(
         if self.has_run_wannier90_optimize():
             # Use the optimal parameters
             optimal_workchain = self.ctx.optimize_best
-        else:
+        elif not self.ctx.spin_collinear:
             # Just use the base workchain
             optimal_workchain = self.ctx.workchain_wannier90
+        else:
+            optimal_workchain = [
+                self.ctx.workchain_wannier90_up,
+                self.ctx.workchain_wannier90_down,
+            ]
         # Copy inputs, especially the `dis_proj_min/max` might have been corrected
         if not self.ctx.spin_collinear:
             last_calc = get_last_calcjob(optimal_workchain)
@@ -907,7 +912,7 @@ class Wannier90OptimizeWorkChain(
             )
         else:
             remote_input_folder_uuid = self.ctx[
-                "workchain_pw2wannier90"
+                f"workchain_pw2wannier90_{self.ctx.current_spin}"
             ].outputs.remote_folder.computer.uuid
             remote_input_folder_path = pathlib.Path(
                 self.ctx[
