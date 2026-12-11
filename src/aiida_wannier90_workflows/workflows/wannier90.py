@@ -1195,6 +1195,13 @@ class Wannier90WorkChain(
             if key != "remote_input_folder":
                 inputs[key] = last_calc.inputs[key]
 
+        # pw2wannier90 writes the UNK files of the spin-down channel as `UNK*.2`, while
+        # wannier90.x reads `UNK*.1` unless `spin = down` is given (needed for plotting).
+        if "current_spin" in self.ctx:
+            parameters = inputs["parameters"].get_dict()
+            parameters["spin"] = self.ctx.current_spin
+            inputs["parameters"] = orm.Dict(parameters)
+
         if "settings" in inputs:
             settings = inputs.settings.get_dict()
         else:

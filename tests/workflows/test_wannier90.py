@@ -229,3 +229,50 @@ def test_inspect_wannier90_failed(
         workchain.inspect_wannier90()
         == workchain.exit_codes.ERROR_SUB_PROCESS_FAILED_WANNIER90
     )
+
+
+@pytest.mark.parametrize("spin", (None, "up", "down"))
+def test_prepare_wannier90_inputs_spin(
+    generate_workchain_wannier90,
+    fixture_localhost,
+    generate_calc_job_node,
+    generate_remote_data,
+    spin,
+):  # pylint: disable=redefined-outer-name
+    """Test that each collinear spin channel sets `spin` in the wannier90 parameters.
+
+    Without it, wannier90.x reads the spin-up `UNK*.1` files also for the spin-down
+    channel, and fails when plotting the Wannier functions.
+    """
+    workchain = generate_workchain_wannier90()
+    assert workchain.setup() is None
+
+    w90pp_workchain = orm.WorkflowNode()
+    w90pp_workchain.store()
+    calcjob = generate_calc_job_node(
+        "wannier90.wannier90",
+        fixture_localhost,
+        inputs={"parameters": orm.Dict({"num_wann": 4})},
+        store=False,
+    )
+    calcjob.base.links.add_incoming(
+        w90pp_workchain, link_type=LinkType.CALL_CALC, link_label="iteration_01"
+    )
+    calcjob.store()
+
+    remote = generate_remote_data(
+        computer=fixture_localhost, remote_path="/path/on/remote"
+    )
+    suffix = f"_{spin}" if spin else ""
+    workchain.ctx[f"workchain_wannier90_pp{suffix}"] = w90pp_workchain
+    workchain.ctx[f"current_folder{suffix}"] = remote
+    if spin:
+        workchain.ctx.current_spin = spin
+
+    parameters = workchain.prepare_wannier90_inputs()["wannier90"]["parameters"]
+
+    assert parameters["num_wann"] == 4
+    if spin:
+        assert parameters["spin"] == spin
+    else:
+        assert "spin" not in parameters.get_dict()
